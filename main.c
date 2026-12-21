@@ -1,49 +1,25 @@
-#include <nds.h>
-#include <dswifi9.h>
-#include <sys/socket.h>
-#include <netinet/in.h>
-#include <arpa/inet.h>
-#include <stdio.h>
-#include <string.h>
+.SUFFIXES:
+ifeq ($(strip $(DEVKITARM)),)
+$(error Set DEVKITARM)
+endif
+include $(DEVKITARM)/ds_rules
 
-#define PORT 4444
+.RECIPEPREFIX := >
 
-int main(void) {
-    videoSetMode(MODE_5_2D);
-    vramSetBankA(VRAM_A_MAIN_BG);
-    int bg = bgInit(3, BgType_Bmp16, BgSize_B16_256x256, 0, 0);
-    u16 *gfx = bgGetGfxPtr(bg);
-    for (int i = 0; i < 256 * 256; i++) gfx[i] = RGB15(0, 0, 0) | BIT(15);
+TARGET := dsremote
+GAME_TITLE := DS Remote
+GAME_SUBTITLE1 := Colors and images
+GAME_SUBTITLE2 := over WiFi
 
-    consoleDemoInit();
-    iprintf("DS Remote\nConnecting WiFi...\n");
+ARCH := -march=armv5te -mtune=arm946e-s
+CFLAGS := -O2 -Wall -ffunction-sections -fdata-sections $(ARCH) -I$(LIBNDS)/include $(_EXTRADEFS) -DARM9
+LDFLAGS := -specs=$(CALICO)/share/ds9.specs $(ARCH) -Wl,--gc-sections -L$(CALICO)/share -L$(LIBNDS)/lib -L$(CALICO)/lib
+LIBS := -ldswifi9 -lnds9 -lcalico_ds9
 
-    if (!Wifi_InitDefault(WFC_CONNECT)) {
-        iprintf("WiFi failed.\nCheck WFC settings in\nDS settings.\n");
-        while (1) swiWaitForVBlank();
-    }
+all: $(TARGET).nds
 
-    struct in_addr ip = Wifi_GetIPInfo(NULL, NULL, NULL, NULL);
-    iprintf("Connected!\nIP: %s\nPort: %d\n", inet_ntoa(ip), PORT);
+$(TARGET).elf: main.c
+> $(CC) $(CFLAGS) main.c -o $@ $(LDFLAGS) $(LIBS)
 
-    int sock = socket(AF_INET, SOCK_DGRAM, 0);
-    struct sockaddr_in addr;
-    memset(&addr, 0, sizeof(addr));
-    addr.sin_family = AF_INET;
-    addr.sin_port = htons(PORT);
-    addr.sin_addr.s_addr = INADDR_ANY;
-    bind(sock, (struct sockaddr *)&addr, sizeof(addr));
-
-    u8 buf[600];
-    while (1) {
-        int n = recvfrom(sock, buf, sizeof(buf), 0, NULL, NULL);
-        if (n <= 0) continue;
-        if (buf[0] == 'C' && n >= 4) {
-            u16 c = RGB15(buf[1] >> 3, buf[2] >> 3, buf[3] >> 3) | BIT(15);
-            for (int i = 0; i < 256 * 192; i++) gfx[i] = c;
-        } else if (buf[0] == 'P' && n >= 514 && buf[1] < 192) {
-            memcpy(gfx + buf[1] * 256, buf + 2, 512);
-        }
-    }
-    return 0;
-}
+clean:
+> rm -f $(TARGET).elf $(TARGET).nds
