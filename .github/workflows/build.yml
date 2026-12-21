@@ -8,10 +8,8 @@ jobs:
     container: devkitpro/devkitarm
     steps:
       - uses: actions/checkout@v4
-      - run: dkp-pacman -Sy --noconfirm nds-dev
       - run: make
       - uses: actions/upload-artifact@v4
         with:
           name: dsremote
           path: dsremote.nds
-          
