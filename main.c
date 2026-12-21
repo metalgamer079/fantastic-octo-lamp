@@ -37,9 +37,17 @@ int main(void) {
     addr.sin_port = htons(PORT);
     addr.sin_addr.s_addr = INADDR_ANY;
     bind(sock, (struct sockaddr *)&addr, sizeof(addr));
-    int on = 1;
-    ioctl(sock, FIONBIO, &on);
-
+        u8 buf[600];
+    while (1) {
+        int n = recvfrom(sock, buf, sizeof(buf), 0, NULL, NULL);
+        if (n <= 0) continue;
+        if (buf[0] == 'C' && n >= 4) {
+            u16 c = RGB15(buf[1] >> 3, buf[2] >> 3, buf[3] >> 3) | BIT(15);
+            for (int i = 0; i < 256 * 192; i++) gfx[i] = c;
+        } else if (buf[0] == 'P' && n >= 514 && buf[1] < 192) {
+            memcpy(gfx + buf[1] * 256, buf + 2, 512);
+        }
+    }
     u8 buf[600];
     while (1) {
         int n;
